@@ -1,0 +1,63 @@
+# boajit .ops — SINGLE SOURCE OF TRUTH for IR operations (IC-A / pillar 1).
+#
+# This is a diffable block-DSL. build.rs contains a hand-written, std-only parser
+# that turns every `op <Name> { ... }` block below into the generated artifacts in
+# $OUT_DIR/ops_generated.rs (OpCode, OP_TABLE, eval_ref, smt_term, effect,
+# LOWER_HOLE_TABLE, ALL_OPS). Each op is declared exactly ONCE.
+#
+# Block grammar (see build.rs for the authoritative parser + fail-loud checks):
+#   doc:       "one-line human doc"                       (required)
+#   inputs:    [type, ...]  where type in {i32,f64,bool,val}   (required)
+#   output:    type                                       (required)
+#   effect:    Pure | ReadsMem | WritesMem | MayGC        (required)
+#   semantics: "<pure Rust expr over a,b,..>" | "@runtime(<helper>)"  (required)
+#   smt:       "<SMT-LIB2 term with {a}/{b}/{out}>" | "@opaque"       (required)
+#   lower:     "<backend lowering key>"                   (required)
+#   holes:     [id:width_bytes:role, ...]                 (optional; role in {Immediate})
+#
+# NOTE on const ops: a constant has no SSA operands; its single declared input is
+# the IMMEDIATE it materializes. Modelling it as an input keeps eval_ref/smt_term
+# and the differential fuzzer uniform, while `holes` records the machine-code
+# immediate slot that M1b will resolve (offset is left unresolved here).
+
+op ConstI32 {
+    doc:       "Materialize a 32-bit integer immediate."
+    inputs:    [i32]
+    output:    i32
+    effect:    Pure
+    semantics: "a"
+    smt:       "{a}"
+    lower:     "const_i32"
+    holes:     [imm:4:Immediate]
+}
+
+op ConstF64 {
+    doc:       "Materialize an IEEE-754 double immediate."
+    inputs:    [f64]
+    output:    f64
+    effect:    Pure
+    semantics: "a"
+    smt:       "{a}"
+    lower:     "const_f64"
+    holes:     [imm:8:Immediate]
+}
+
+op ConstNull {
+    doc:       "Materialize JS null."
+    inputs:    [i32]
+    output:    val
+    effect:    ReadsMem
+    semantics: "@runtime(rt_const_null)"
+    smt:       "@opaque"
+    lower:     "const_null"
+}
+
+op ConstUndefined {
+    doc:       "Materialize JS undefined."
+    inputs:    [i32]
+    output:    val
+    effect:    ReadsMem
+    semantics: "@runtime(rt_const_undefined)"
+    smt:       "@opaque"
+    lower:     "const_undefined"
+}

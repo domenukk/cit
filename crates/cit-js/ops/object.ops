@@ -1,0 +1,81 @@
+# Object/array vocabulary (M4.2 Phase A). These ops model heap allocation and
+# (in later slices) object/array element + field access. Like the memory and
+# context ops they are NOT pure: their `semantics` is a @runtime(<helper>)
+# reference oracle (the helper lives in src/jit/ir/ops.rs) and their SMT model is
+# @opaque (no faithful pure term), so they are excluded from the SMT cross-check.
+#
+# Effect narrowing justification (mask-validation, IC-C item C):
+#   Alloc -> MayGC : a heap allocation may trigger a garbage collection before it
+#                    returns the fresh object, so it sits at the top of the effect
+#                    lattice (Pure < ReadsMem < WritesMem < MayGC), exactly like the
+#                    GcSafepoint barrier. Being MayGC it is a real safepoint: the
+#                    backend autogenerates a StackMapRecord at its poll site (the
+#                    live-root set is the value's live-IN set) so a collection that
+#                    fires inside the allocation can find every outstanding root.
+#
+# Alloc is a value PRODUCER, not an addressable memory ACCESS: it takes no base/
+# index and is built through the ordinary `push_inst` builder (NOT the witness-
+# token-gated build_load/build_store path). It is therefore listed in the
+# `NON_MEMORY_BARRIERS` exemption of the token-gate coverage test alongside
+# GcSafepoint, rather than in `OpCode::is_memory`.
+
+op Alloc {
+    doc:       "Allocates a fresh heap object/array of `count` slots; returns the new object reference. May trigger GC."
+    inputs:    [i32]
+    output:    val
+    effect:    MayGC
+    semantics: "@runtime(rt_alloc)"
+    smt:       "@opaque"
+    lower:     "alloc"
+}
+
+op GetComputedProp {
+    doc:       "Get computed property from object."
+    inputs:    [val, val]
+    output:    val
+    effect:    MayGC
+    semantics: "@runtime(rt_get_computed_prop)"
+    smt:       "@opaque"
+    lower:     "get_computed_prop"
+}
+
+op ArrayLen {
+    doc:       "Get array length."
+    inputs:    [val]
+    output:    i32
+    effect:    ReadsMem
+    semantics: "@runtime(rt_array_len)"
+    smt:       "@opaque"
+    lower:     "array_len"
+}
+
+op DeleteProp {
+    doc:       "Dynamic property deletion `delete obj[key]`."
+    inputs:    [val, val]
+    output:    bool
+    effect:    MayGC
+    semantics: "@runtime(rt_delete_prop)"
+    smt:       "@opaque"
+    lower:     "delete_prop"
+}
+
+op CopyObjectProps {
+    doc:       "Copies own properties from source object to target object, excluding key list."
+    inputs:    [val, val]
+    output:    val
+    effect:    MayGC
+    semantics: "@runtime(rt_copy_object_props)"
+    smt:       "@opaque"
+    lower:     "copy_object_props"
+}
+
+op SliceArray {
+    doc:       "Slices array from start index to length into a new array."
+    inputs:    [val, i32]
+    output:    val
+    effect:    MayGC
+    semantics: "@runtime(rt_slice_array)"
+    smt:       "@opaque"
+    lower:     "slice_array"
+}
+

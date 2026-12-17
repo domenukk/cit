@@ -1,0 +1,31 @@
+# Coroutine SSA state machine ops for async and generator functions.
+
+op GeneratorYield {
+    doc:       "Suspends generator execution, returning value and next_state_id."
+    inputs:    [val, i32]
+    output:    val
+    effect:    MayGC
+    semantics: "@runtime(rt_generator_yield)"
+    smt:       "@opaque"
+    lower:     "generator_yield"
+}
+
+op AsyncSuspend {
+    doc:       "Suspends async function execution on a promise target."
+    inputs:    [val, i32]
+    output:    val
+    effect:    MayGC
+    semantics: "@runtime(rt_async_suspend)"
+    smt:       "@opaque"
+    lower:     "async_suspend"
+}
+
+op AsyncResolve {
+    doc:       "Resolves outer promise with completion value."
+    inputs:    [val]
+    output:    val
+    effect:    ReadsMem
+    semantics: "@runtime(rt_async_resolve)"
+    smt:       "@opaque"
+    lower:     "async_resolve"
+}

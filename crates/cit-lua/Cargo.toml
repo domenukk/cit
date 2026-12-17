@@ -1,0 +1,51 @@
+[package]
+name = "cit-lua"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+documentation = "https://docs.rs/cit-lua"
+readme = "README.md"
+description = "Sandboxed pure-Rust Lua 5.4 runtime with two-tier Cranelift & WebAssembly JIT plus portable IR fallback — zero C Lua dependency"
+keywords = ["lua", "jit", "wasm", "cranelift", "vm"]
+categories = ["compilers", "parser-implementations", "wasm"]
+
+[features]
+default = ["jit"]
+jit = ["dep:cit", "dep:cranelift-codegen", "dep:cranelift-frontend", "dep:cranelift-native"]
+
+[dependencies]
+cit = { workspace = true, optional = true }
+blake3.workspace = true
+crc32fast.workspace = true
+memchr.workspace = true
+miniz_oxide.workspace = true
+parking_lot.workspace = true
+rustc-hash = { workspace = true, features = ["std"] }
+serde.workspace = true
+thiserror.workspace = true
+
+[target.'cfg(not(target_family = "wasm"))'.dependencies]
+cranelift-codegen = { workspace = true, optional = true }
+cranelift-frontend = { workspace = true, optional = true }
+cranelift-native = { workspace = true, optional = true }
+
+[target.'cfg(not(target_family = "wasm"))'.dev-dependencies]
+criterion.workspace = true
+
+[[bench]]
+name = "lua_bench"
+harness = false
+
+[package.metadata.docs.rs]
+targets = [
+    "x86_64-unknown-linux-gnu",
+    "aarch64-unknown-linux-gnu",
+    "aarch64-apple-darwin",
+    "x86_64-pc-windows-msvc",
+    "wasm32-unknown-unknown",
+]
+
+[lints]
+workspace = true

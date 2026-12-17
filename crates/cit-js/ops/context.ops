@@ -1,0 +1,45 @@
+# Context-touching ops. These are NOT pure: their `semantics` is a @runtime(<helper>)
+# dispatch (the reference helper lives in src/jit/ir/ops.rs) and their SMT model is
+# @opaque (they cannot be reasoned about as a pure term). This is the seam where the
+# effect lattice (Pure < ReadsMem < WritesMem < MayGC) starts to matter; M1a-2 adds
+# the type-level effect forcing / witness tokens on top of this runtime declaration.
+
+op GcSafepoint {
+    doc:       "GC safepoint barrier: may trigger collection; returns its operand unchanged."
+    inputs:    [val]
+    output:    val
+    effect:    MayGC
+    semantics: "@runtime(rt_gc_safepoint)"
+    smt:       "@opaque"
+    lower:     "gc_safepoint"
+}
+
+op CreateContext {
+    doc:       "Allocates a fresh scope context record with space for `count` lexical variable slots; returns the context reference."
+    inputs:    [i32]
+    output:    val
+    effect:    MayGC
+    semantics: "@runtime(rt_create_context)"
+    smt:       "@opaque"
+    lower:     "create_context"
+}
+
+op LoadContextSlot {
+    doc:       "Reads a captured lexical variable from a scope context at target (depth, slot)."
+    inputs:    [val, i32]
+    output:    val
+    effect:    ReadsMem
+    semantics: "@runtime(rt_load_context_slot)"
+    smt:       "@opaque"
+    lower:     "load_context_slot"
+}
+
+op StoreContextSlot {
+    doc:       "Writes a captured lexical variable to a scope context at target (depth, slot)."
+    inputs:    [val, i32, val]
+    output:    val
+    effect:    WritesMem
+    semantics: "@runtime(rt_store_context_slot)"
+    smt:       "@opaque"
+    lower:     "store_context_slot"
+}

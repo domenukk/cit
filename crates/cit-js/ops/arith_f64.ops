@@ -1,0 +1,74 @@
+# f64 (IEEE-754 double) arithmetic — the JS Number numeric fast path.
+# JS `/` and `%` are FLOAT operators: 5/0 = +Inf, 0/0 = NaN, 7/2 = 3.5, 5%0 = NaN.
+# IEEE semantics give Inf/NaN for a zero divisor, so there is NO hardware trap and
+# NO zero-divisor guard is needed (unlike the M0 i64 sdiv/srem defect).
+
+op AddF64 {
+    doc:       "IEEE-754 f64 add (JS Number '+' numeric fast path)."
+    inputs:    [f64, f64]
+    output:    f64
+    effect:    Pure
+    semantics: "a + b"
+    smt:       "(fp.add roundNearestTiesToEven {a} {b})"
+    lower:     "add_f64"
+}
+
+op SubF64 {
+    doc:       "IEEE-754 f64 subtract."
+    inputs:    [f64, f64]
+    output:    f64
+    effect:    Pure
+    semantics: "a - b"
+    smt:       "(fp.sub roundNearestTiesToEven {a} {b})"
+    lower:     "sub_f64"
+}
+
+op MulF64 {
+    doc:       "IEEE-754 f64 multiply."
+    inputs:    [f64, f64]
+    output:    f64
+    effect:    Pure
+    semantics: "a * b"
+    smt:       "(fp.mul roundNearestTiesToEven {a} {b})"
+    lower:     "mul_f64"
+}
+
+op DivF64 {
+    doc:       "IEEE-754 f64 divide (JS '/': 5/0=+Inf, 0/0=NaN, 7/2=3.5; no HW trap)."
+    inputs:    [f64, f64]
+    output:    f64
+    effect:    Pure
+    semantics: "a / b"
+    smt:       "(fp.div roundNearestTiesToEven {a} {b})"
+    lower:     "div_f64"
+}
+
+op ModF64 {
+    doc:       "JS '%' remainder (truncated / fmod: sign of dividend, 5%0=NaN)."
+    inputs:    [f64, f64]
+    output:    f64
+    effect:    Pure
+    semantics: "a % b"
+    smt:       "@opaque"
+    lower:     "mod_f64"
+}
+
+op MathUnaryF64 {
+    doc:       "ES6 unary transcendental Math.* dispatch (op: MathUnaryOp, x: f64) -> f64."
+    inputs:    [i32, f64]
+    output:    f64
+    effect:    Pure
+    semantics: "crate::value::boajit_rt_math_unary(a, b)"
+    smt:       "@opaque"
+    lower:     "math_unary_f64"
+}
+
+op MathBinaryF64 {
+    doc:       "ES6 binary transcendental Math.* dispatch (op: MathBinaryOp, a: f64, b: f64) -> f64."
+    inputs:    [i32, f64, f64]
+    output:    f64
+    effect:    Pure
+    semantics: "crate::value::boajit_rt_math_binary(a, b, c)"
+    smt:       "@opaque"
+    lower:     "math_binary_f64"
+}

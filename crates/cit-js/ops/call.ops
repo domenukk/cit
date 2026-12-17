@@ -1,0 +1,51 @@
+# P1-scalar-leaf call ops (M-CALLS Phase 1). These ops model direct same-unit
+# calls to fixed-arity user functions with scalar args + scalar return, no
+# capture, no recursion (body in the native scalar subset).
+#
+# Like the memory and context ops, calls are NOT pure: they are @runtime (the
+# reference oracle is a placeholder helper in src/jit/ir/ops.rs) and @opaque for
+# SMT (no faithful pure term), so they are excluded from the SMT cross-check.
+#
+# Effect classification (IC-C item C):
+#   CallDirect -> MayGC : a call to a compiled callee body-unit may allocate heap
+#                         objects and trigger garbage collection in the callee. Being
+#                         MayGC makes the call site a real GC safepoint: the backend
+#                         autogenerates a StackMapRecord at the call PC so the
+#                         collector can find every live root across the call.
+#
+# CallDirect is a GATED op: it carries out-of-band metadata (the CalleeRef and
+# typed signature) and must be built exclusively through `build_call_direct`.
+# Its `inputs` declaration is a fixed sentinel (a single `val` placeholder
+# representing "the variadic arg pack") for eval_ref totality; the REAL arg
+# count and types live in the Operands::Call variant and are validated by the
+# builder at construction time.
+
+op CallDirect {
+    doc:       "Direct call to a same-unit fixed-arity scalar function. Args and callee identity carried in Operands::Call metadata."
+    inputs:    [val]
+    output:    val
+    effect:    MayGC
+    semantics: "@runtime(rt_call_direct)"
+    smt:       "@opaque"
+    lower:     "call_direct"
+}
+
+op CallIndirect {
+    doc:       "Indirect call to closure/method."
+    inputs:    [val]
+    output:    val
+    effect:    MayGC
+    semantics: "@runtime(rt_call_indirect)"
+    smt:       "@opaque"
+    lower:     "call_indirect"
+}
+
+op CreateClosure {
+    doc:       "Create a closure from template."
+    inputs:    [val]
+    output:    val
+    effect:    MayGC
+    semantics: "@runtime(rt_create_closure)"
+    smt:       "@opaque"
+    lower:     "create_closure"
+}

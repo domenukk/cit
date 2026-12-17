@@ -1,0 +1,75 @@
+# Memory-access ops (M1a-2 / IC-D). These are the ops whose IR nodes may ONLY be
+# built through the witness-token-taking builders in src/jit/ir/mod.rs
+# (`build_load` / `build_store` / `build_shape_load`). Their reference `semantics`
+# is a @runtime barrier helper (there is no pure-value memory model in the IR yet;
+# the real load/store semantics arrive with the backend memory model in M1b/M1d),
+# exactly mirroring the established GcSafepoint convention. Their SMT model is
+# @opaque (no faithful pure term), so they are excluded from the SMT cross-check.
+#
+# Effect narrowing justification (mask-validation, IC-C item C):
+#   Load     -> ReadsMem  : reads heap/context memory, never mutates it.
+#   GetField -> ReadsMem  : shape-guarded field read; reads only.
+#   Store    -> WritesMem : mutates heap/context memory (bumps the memory epoch,
+#                           invalidating outstanding witness tokens).
+# None default to MayGC because none can trigger a collection on their own; a
+# collection is modelled explicitly by GcSafepoint (context.ops).
+
+op Load {
+    doc:       "Bounds-checked memory load; authorized by an InBounds witness token."
+    inputs:    [val, val]
+    output:    val
+    effect:    ReadsMem
+    semantics: "@runtime(rt_load)"
+    smt:       "@opaque"
+    lower:     "load"
+}
+
+op Store {
+    doc:       "Bounds-checked memory store; authorized by an InBounds witness token."
+    inputs:    [val, val, val]
+    output:    val
+    effect:    WritesMem
+    semantics: "@runtime(rt_store)"
+    smt:       "@opaque"
+    lower:     "store"
+}
+
+op LoadRaw {
+    doc:       "Bounds-checked raw byte-buffer load (TypedArray); authorized by an InBounds witness token."
+    inputs:    [val, val]
+    output:    val
+    effect:    ReadsMem
+    semantics: "@runtime(rt_load_raw)"
+    smt:       "@opaque"
+    lower:     "load_raw"
+}
+
+op StoreRaw {
+    doc:       "Bounds-checked raw byte-buffer store (TypedArray); authorized by an InBounds witness token."
+    inputs:    [val, val, val]
+    output:    val
+    effect:    WritesMem
+    semantics: "@runtime(rt_store_raw)"
+    smt:       "@opaque"
+    lower:     "store_raw"
+}
+
+op GetField {
+    doc:       "Shape-guarded field load; authorized by a ShapeGuard witness token."
+    inputs:    [val]
+    output:    val
+    effect:    ReadsMem
+    semantics: "@runtime(rt_get_field)"
+    smt:       "@opaque"
+    lower:     "get_field"
+}
+
+op SetField {
+    doc:       "Shape-guarded field store; authorized by a ShapeGuard witness token."
+    inputs:    [val, val]
+    output:    val
+    effect:    WritesMem
+    semantics: "@runtime(rt_set_field)"
+    smt:       "@opaque"
+    lower:     "set_field"
+}

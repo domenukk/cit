@@ -1,0 +1,92 @@
+# Straight-line UNARY operators (M-native-breadth SLICE A).
+#
+# These three ops back the JS unary operators that need NEW codegen:
+#   -x  -> NegF64   (unary minus, modeled in f64: exact for -0.0/NaN/i32::MIN)
+#   !x  -> NotBool  (logical not on a Bool operand)
+#   !x  -> NotF64   (logical not on a Number: ToBoolean(number) is false iff +-0/NaN)
+#
+# The remaining unary operators reuse existing ops with ZERO new codegen:
+#   ~x  -> BitXorI32(ToInt32(x), -1)
+#   +x  -> numeric identity (ToNumber on a number is a no-op)
+#   !x  (i32 lane) -> CmpEqI32(x, 0)
+# `typeof`/`void`/`delete` stay fail-closed (need string/undefined types).
+
+# JS unary minus, f64 lane. Sign-bit flip: EXACT for -0.0, NaN, and i32::MIN
+# (2^31 is representable in f64), so there is no overflow/-0 hazard. This mirrors
+# the Option A precedent (model in f64 to stay exact) used by UshrI32. The oracle
+# `-a` is IEEE fneg, matching the backend's sign-bit xor.
+op NegF64 {
+    doc:       "IEEE-754 negation (sign-bit flip) of an f64 (JS unary minus)."
+    inputs:    [f64]
+    output:    f64
+    effect:    Pure
+    semantics: "-a"
+    smt:       "(fp.neg {a})"
+    lower:     "neg_f64"
+}
+
+# JS logical not of a boolean. Reloc-free inline codegen (test + sete); the SMT
+# model is the exact boolean negation, so cross-check B stays honest.
+op NotBool {
+    doc:       "Logical negation of a boolean (JS `!` on a bool operand)."
+    inputs:    [bool]
+    output:    bool
+    effect:    Pure
+    semantics: "!a"
+    smt:       "(not {a})"
+    lower:     "not_bool"
+}
+
+# JS logical not of a Number (f64). ToBoolean(number) is false iff +-0 or NaN, so
+# `!x` (i.e. `x` is falsy) == (x == 0.0 || x.is_nan()). Reloc-free codegen via a
+# ucomisd-vs-zero compare (ZF is set for EQUAL or UNORDERED). In SMT `fp.eq`
+# treats +-0 as equal and `fp.isNaN` covers the NaN corner.
+op NotF64 {
+    doc:       "JS `!` on an f64: true iff the number is falsy (+-0 or NaN)."
+    inputs:    [f64]
+    output:    bool
+    effect:    Pure
+    semantics: "a == 0.0 || a.is_nan()"
+    smt:       "(or (fp.eq {a} ((_ to_fp 11 53) (_ bv0 64))) (fp.isNaN {a}))"
+    lower:     "not_f64"
+}
+
+op Clz32 {
+    doc:       "Count leading zero bits of a 32-bit integer (JS Math.clz32)."
+    inputs:    [i32]
+    output:    i32
+    effect:    Pure
+    semantics: "a.leading_zeros() as i32"
+    smt:       "@opaque"
+    lower:     "clz32"
+}
+
+op FroundF64 {
+    doc:       "IEEE-754 f64 -> f32 -> f64 single-precision rounding (JS Math.fround)."
+    inputs:    [f64]
+    output:    f64
+    effect:    Pure
+    semantics: "(a as f32) as f64"
+    smt:       "@opaque"
+    lower:     "fround_f64"
+}
+
+op SqrtF64 {
+    doc:       "IEEE-754 square root of an f64 (JS Math.sqrt)."
+    inputs:    [f64]
+    output:    f64
+    effect:    Pure
+    semantics: "a.sqrt()"
+    smt:       "(fp.sqrt roundNearestTiesToEven {a})"
+    lower:     "sqrt_f64"
+}
+
+op AbsF64 {
+    doc:       "IEEE-754 absolute value (sign-bit clear) of an f64 (JS Math.abs)."
+    inputs:    [f64]
+    output:    f64
+    effect:    Pure
+    semantics: "a.abs()"
+    smt:       "(fp.abs {a})"
+    lower:     "abs_f64"
+}

@@ -1,0 +1,86 @@
+# i32 bitwise operators (JS `& | ^ << >> >>>`, M1a-2).
+#
+# JS bitwise operators are defined (ECMAScript 13.15 / 6.1.6.1) over the modular
+# ToInt32 domain: `a OP b` first coerces BOTH operands with ToInt32 (a signed
+# 32-bit wrap), so the lowerer routes every operand through ToInt32 before these
+# ops (the i32 fast path is exact once the operands are already i32). The oracle
+# here therefore models only the i32->i32 (or i32->f64 for `>>>`) core; the
+# operand coercion lives at lowering (see `lower_bitwise` in ir_lower.rs).
+#
+# Shift COUNT masking: JS masks the shift count to its low 5 bits (`count & 0x1f`)
+# BEFORE shifting. Rust's `wrapping_shl`/`wrapping_shr` mask the count modulo the
+# type width (32) — the SAME low-5-bits reduction — so no explicit `& 0x1f`
+# literal appears in the Rust oracle. The SMT model masks explicitly with the
+# 32-bit bitvector literal `#x0000001f` (SMT has no named-const facility); the
+# copy-and-patch stencils mask with the named C const `BOAJIT_SHIFT_COUNT_MASK`.
+#
+# `>>` is an ARITHMETIC (sign-extending) shift (`bvashr`); `>>>` is a LOGICAL
+# (zero-filling) shift (`bvlshr`). Because `>>>` interprets its result as an
+# UNSIGNED 32-bit value, that value can reach `2^32 - 1 > i32::MAX`, so its result
+# type is `f64` (Option A): every value in `[0, 2^32)` is exactly representable in
+# f64, so the model is faithful (SMT `to_fp_unsigned` is exact, no rounding).
+
+op BitAndI32 {
+    doc:       "Bitwise AND of two 32-bit integers (JS `a & b`)."
+    inputs:    [i32, i32]
+    output:    i32
+    effect:    Pure
+    semantics: "a & b"
+    smt:       "(bvand {a} {b})"
+    lower:     "and_i32"
+}
+
+op BitOrI32 {
+    doc:       "Bitwise OR of two 32-bit integers (JS `a | b`)."
+    inputs:    [i32, i32]
+    output:    i32
+    effect:    Pure
+    semantics: "a | b"
+    smt:       "(bvor {a} {b})"
+    lower:     "or_i32"
+}
+
+op BitXorI32 {
+    doc:       "Bitwise XOR of two 32-bit integers (JS `a ^ b`)."
+    inputs:    [i32, i32]
+    output:    i32
+    effect:    Pure
+    semantics: "a ^ b"
+    smt:       "(bvxor {a} {b})"
+    lower:     "xor_i32"
+}
+
+op ShlI32 {
+    doc:       "Left shift `a << (b & 31)` (JS `a << b`; wraps into signed i32)."
+    inputs:    [i32, i32]
+    output:    i32
+    effect:    Pure
+    semantics: "a.wrapping_shl(b as u32)"
+    smt:       "(bvshl {a} (bvand {b} #x0000001f))"
+    lower:     "shl_i32"
+}
+
+op ShrI32 {
+    doc:       "Arithmetic (sign-extending) right shift `a >> (b & 31)` (JS `a >> b`)."
+    inputs:    [i32, i32]
+    output:    i32
+    effect:    Pure
+    semantics: "a.wrapping_shr(b as u32)"
+    smt:       "(bvashr {a} (bvand {b} #x0000001f))"
+    lower:     "shr_i32"
+}
+
+# `>>>` (unsigned/logical right shift). Result is an UNSIGNED 32-bit value in
+# `[0, 2^32)`, which exceeds i32 range, so the output type is f64 (Option A, exact:
+# u32 -> f64 is lossless). Rust: reinterpret `a` as u32, logical-shift by `b & 31`
+# (wrapping_shr masks the count), widen exactly to f64. SMT: logical shift then the
+# UNSIGNED bitvector->fp conversion (`to_fp_unsigned`, exact for a 32-bit value).
+op UshrI32 {
+    doc:       "Unsigned (logical) right shift `a >>> (b & 31)` as f64 (JS `a >>> b`)."
+    inputs:    [i32, i32]
+    output:    f64
+    effect:    Pure
+    semantics: "((a as u32).wrapping_shr(b as u32)) as f64"
+    smt:       "((_ to_fp_unsigned 11 53) roundNearestTiesToEven (bvlshr {a} (bvand {b} #x0000001f)))"
+    lower:     "ushr_i32"
+}

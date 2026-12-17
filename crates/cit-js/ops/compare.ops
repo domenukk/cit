@@ -1,0 +1,174 @@
+# Same-typed numeric comparisons -> Bool. One family per operand type (i32 signed,
+# f64 IEEE). f64 Eq/Ne use partial_cmp (NOT `==`) so the oracle is BOTH IEEE-correct
+# (NaN != NaN, -0.0 == 0.0) AND free of the `clippy::float_cmp` lint. SMT fp.eq/fp.lt
+# match IEEE ordering exactly (NaN unordered), so these models are faithful.
+
+op CmpLtI32 {
+    doc:       "Signed 32-bit integer less-than."
+    inputs:    [i32, i32]
+    output:    bool
+    effect:    Pure
+    semantics: "a < b"
+    smt:       "(bvslt {a} {b})"
+    lower:     "cmp_lt_i32"
+}
+
+op CmpLeI32 {
+    doc:       "Signed 32-bit integer less-than-or-equal."
+    inputs:    [i32, i32]
+    output:    bool
+    effect:    Pure
+    semantics: "a <= b"
+    smt:       "(bvsle {a} {b})"
+    lower:     "cmp_le_i32"
+}
+
+op CmpGtI32 {
+    doc:       "Signed 32-bit integer greater-than."
+    inputs:    [i32, i32]
+    output:    bool
+    effect:    Pure
+    semantics: "a > b"
+    smt:       "(bvsgt {a} {b})"
+    lower:     "cmp_gt_i32"
+}
+
+op CmpGeI32 {
+    doc:       "Signed 32-bit integer greater-than-or-equal."
+    inputs:    [i32, i32]
+    output:    bool
+    effect:    Pure
+    semantics: "a >= b"
+    smt:       "(bvsge {a} {b})"
+    lower:     "cmp_ge_i32"
+}
+
+op CmpEqI32 {
+    doc:       "32-bit integer equality."
+    inputs:    [i32, i32]
+    output:    bool
+    effect:    Pure
+    semantics: "a == b"
+    smt:       "(= {a} {b})"
+    lower:     "cmp_eq_i32"
+}
+
+op CmpNeI32 {
+    doc:       "32-bit integer inequality."
+    inputs:    [i32, i32]
+    output:    bool
+    effect:    Pure
+    semantics: "a != b"
+    smt:       "(not (= {a} {b}))"
+    lower:     "cmp_ne_i32"
+}
+
+op CmpLtF64 {
+    doc:       "IEEE-754 f64 less-than (false if either operand is NaN)."
+    inputs:    [f64, f64]
+    output:    bool
+    effect:    Pure
+    semantics: "a < b"
+    smt:       "(fp.lt {a} {b})"
+    lower:     "cmp_lt_f64"
+}
+
+op CmpLeF64 {
+    doc:       "IEEE-754 f64 less-than-or-equal (false if either operand is NaN)."
+    inputs:    [f64, f64]
+    output:    bool
+    effect:    Pure
+    semantics: "a <= b"
+    smt:       "(fp.leq {a} {b})"
+    lower:     "cmp_le_f64"
+}
+
+op CmpGtF64 {
+    doc:       "IEEE-754 f64 greater-than (false if either operand is NaN)."
+    inputs:    [f64, f64]
+    output:    bool
+    effect:    Pure
+    semantics: "a > b"
+    smt:       "(fp.gt {a} {b})"
+    lower:     "cmp_gt_f64"
+}
+
+op CmpGeF64 {
+    doc:       "IEEE-754 f64 greater-than-or-equal (false if either operand is NaN)."
+    inputs:    [f64, f64]
+    output:    bool
+    effect:    Pure
+    semantics: "a >= b"
+    smt:       "(fp.geq {a} {b})"
+    lower:     "cmp_ge_f64"
+}
+
+op CmpEqF64 {
+    doc:       "IEEE-754 f64 equality (NaN != NaN, -0.0 == 0.0)."
+    inputs:    [f64, f64]
+    output:    bool
+    effect:    Pure
+    semantics: "a.partial_cmp(&b) == Some(core::cmp::Ordering::Equal)"
+    smt:       "(fp.eq {a} {b})"
+    lower:     "cmp_eq_f64"
+}
+
+op CmpNeF64 {
+    doc:       "IEEE-754 f64 inequality (NaN != NaN is true)."
+    inputs:    [f64, f64]
+    output:    bool
+    effect:    Pure
+    semantics: "a.partial_cmp(&b) != Some(core::cmp::Ordering::Equal)"
+    smt:       "(not (fp.eq {a} {b}))"
+    lower:     "cmp_ne_f64"
+}
+
+op IsNull {
+    doc:       "Check if a JitValue is null."
+    inputs:    [val]
+    output:    bool
+    effect:    ReadsMem
+    semantics: "@runtime(rt_is_null)"
+    smt:       "@opaque"
+    lower:     "is_null"
+}
+
+op IsUndefined {
+    doc:       "Check if a JitValue is undefined."
+    inputs:    [val]
+    output:    bool
+    effect:    ReadsMem
+    semantics: "@runtime(rt_is_undefined)"
+    smt:       "@opaque"
+    lower:     "is_undefined"
+}
+
+op IsNullOrUndefined {
+    doc:       "Check if a JitValue is null or undefined (nullish test)."
+    inputs:    [val]
+    output:    bool
+    effect:    ReadsMem
+    semantics: "@runtime(rt_is_null_or_undefined)"
+    smt:       "@opaque"
+    lower:     "is_null_or_undefined"
+}
+
+op CmpStrictVal {
+    doc:       "ECMAScript Strict Equality (===) over dynamic NaN-tagged values."
+    inputs:    [val, val]
+    output:    bool
+    effect:    ReadsMem
+    semantics: "@runtime(rt_cmp_strict_val)"
+    smt:       "@opaque"
+    lower:     "cmp_strict_val"
+}
+
+op CmpLooseVal {
+    doc:       "ECMAScript Abstract/Loose Equality (==) over dynamic NaN-tagged values."
+    inputs:    [val, val]
+    output:    bool
+    effect:    MayGC
+    semantics: "@runtime(rt_cmp_loose_val)"
+    smt:       "@opaque"
+    lower:     "cmp_loose_val"
+}

@@ -1,0 +1,55 @@
+[workspace]
+resolver = "2"
+members = ["crates/cit", "crates/cit-lua", "crates/cit-js"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.97"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/domenukk/cit"
+
+[workspace.dependencies]
+cit = { version = "0.1.0", path = "crates/cit" }
+cit-lua = { version = "0.1.0", path = "crates/cit-lua" }
+blake3 = "1.8"
+boa_ast = "0.22"
+boa_engine = "0.22"
+boa_interner = "0.22"
+boa_parser = "0.22"
+cranelift-codegen = "0.138"
+cranelift-frontend = "0.138"
+cranelift-native = "0.138"
+crc32fast = "1.5"
+miniz_oxide = "0.9"
+criterion = { version = "0.8", default-features = false, features = ["cargo_bench_support"] }
+hashbrown = { version = "0.16", default-features = false, features = ["inline-more"] }
+memchr = "2.8"
+parking_lot = "0.13"
+rustc-hash = { version = "2.1", default-features = false }
+serde = { version = "1.0", features = ["derive"] }
+stacker = "0.1"
+thiserror = { version = "2.0", default-features = false }
+wasm-encoder = { version = "0.263", default-features = false }
+
+[workspace.lints.clippy]
+too_many_lines = "warn"
+
+[profile.dev]
+debug = 0
+
+[profile.test]
+debug = 0
+
+[profile.release]
+opt-level = 3
+codegen-units = 16
+
+[profile.release.package.cit]
+codegen-units = 1
+
+[profile.release.package.cit-lua]
+codegen-units = 1
+
+[profile.release.package.cit-js]
+codegen-units = 1

@@ -1,0 +1,154 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  hygiene-and-lint:
+    name: Hygiene, Clippy & Rustdoc
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+      - name: Repository hygiene gate
+        run: python3 -B scripts/lint_hygiene.py
+      - name: Check formatting
+        run: cargo fmt --all -- --check
+      - name: Clippy (default & dev-bins)
+        run: cargo clippy --workspace --all-targets --features dev-bins -- -D warnings -D clippy::too-many-lines
+      - name: Clippy (cit #![no_std] no-default-features)
+        run: cargo clippy -p cit --no-default-features --lib --tests -- -D warnings -D clippy::too-many-lines
+      - name: Clippy (cit-js optional smt + lua-mutator + dev-bins)
+        run: cargo clippy -p cit-js --all-targets --features smt,lua-mutator,dev-bins -- -D warnings -D clippy::too-many-lines
+      - name: Clippy (cit-js minimal no-default-features)
+        run: cargo clippy -p cit-js --no-default-features --lib --tests -- -D warnings -D clippy::too-many-lines
+      - name: Clippy (cit-lua minimal no-default-features)
+        run: cargo clippy -p cit-lua --no-default-features --lib --tests -- -D warnings -D clippy::too-many-lines
+      - name: Clippy (cit-js SLH feature)
+        run: cargo clippy -p cit-js --features slh --lib --tests -- -D warnings -D clippy::too-many-lines
+      - name: Rustdoc (-D warnings)
+        env:
+          RUSTDOCFLAGS: -D warnings
+        run: |
+          cargo doc --workspace --no-deps --all-features
+          cargo doc -p cit --no-default-features --no-deps
+      - name: Verify license mirrors & crates.io packaging
+        run: |
+          python3 -B -c 'import pathlib, sys; errs = [f"crates/{c}/{f}" for c in ("cit", "cit-lua", "cit-js") for f in ("LICENSE-APACHE", "LICENSE-MIT") if pathlib.Path(f).read_bytes() != pathlib.Path(f"crates/{c}/{f}").read_bytes()]; sys.exit(0 if not errs else f"error: license mirror drift: {errs}")'
+          cargo publish -p cit --dry-run
+          cargo package -p cit-lua --list >/dev/null
+          cargo package -p cit-js --list >/dev/null
+
+  test-matrix:
+    name: Test (${{ matrix.label }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - label: linux-x86_64
+            os: ubuntu-latest
+          - label: linux-aarch64
+            os: ubuntu-24.04-arm
+          - label: macos-aarch64
+            os: macos-14
+          - label: windows-x86_64
+            os: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Install libz3 (Linux)
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libz3-dev
+      - name: Test cit core (std debug/release + #![no_std] bare-metal backends)
+        run: |
+          cargo test -p cit
+          cargo test -p cit --release
+          cargo check -p cit --no-default-features --lib
+          if [ "${{ runner.os }}" = "Linux" ]; then cargo test -p cit --no-default-features --lib --tests; fi
+        shell: bash
+      - name: Test cit-lua (Lua VM, Tier A, Tier B, differential, host callbacks & no-default-features)
+        run: |
+          cargo test -p cit-lua
+          cargo test -p cit-lua --no-default-features --lib --tests
+          cargo test -p cit-lua --release
+      - name: Test cit-js (default, pure-JS no-default-features, SLH, and optional features unit/doc)
+        run: |
+          cargo test -p cit-js --no-default-features
+          cargo test -p cit-js --features slh --test security_and_soundness_audit --test boa_engine_integration --test adversarial_wave3_security_and_parity
+          cargo test -p cit-js --lib --release
+          cargo test -p cit-js --features smt,lua-mutator --lib --release
+          cargo test -p cit-js --features smt,lua-mutator --doc
+      - name: Test cit-js full integration suite (Linux with libz3 + lua-mutator)
+        if: runner.os == 'Linux'
+        run: cargo test -p cit-js --features smt,lua-mutator
+
+  cross-and-miri:
+    name: musl, MSRV & Miri (Strict Provenance)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-unknown-linux-musl, x86_64-unknown-none
+      - uses: dtolnay/rust-toolchain@1.95.0
+      - uses: dtolnay/rust-toolchain@1.97.0
+      - uses: dtolnay/rust-toolchain@nightly
+        with:
+          components: miri
+      - uses: Swatinem/rust-cache@v2
+      - name: Install musl-tools
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends musl-tools
+      - name: Check x86_64-unknown-linux-musl (cit, cit-lua & cit-js) & x86_64-unknown-none (cit no_std)
+        run: |
+          cargo +stable check -p cit -p cit-lua -p cit-js --lib --target x86_64-unknown-linux-musl
+          cargo +stable check -p cit --no-default-features --lib --target x86_64-unknown-none
+      - name: Check MSRV (cit 1.95.0 std/no_std & workspace 1.97.0)
+        run: |
+          cargo +1.95.0 check -p cit --lib
+          cargo +1.95.0 check -p cit --no-default-features --lib
+          cargo +1.97.0 check --workspace --lib
+      - name: Miri strict-provenance & Tree Borrows UB check (cit, cit-js, cit-lua)
+        run: |
+          MIRIFLAGS="-Zmiri-strict-provenance" cargo +nightly miri test -p cit --lib -- --skip alloc:: --skip slab:: --skip compile_stack::
+          MIRIFLAGS="-Zmiri-tree-borrows -Zmiri-disable-isolation" cargo +nightly miri test -p cit-js --lib --no-default-features value::tests
+          MIRIFLAGS="-Zmiri-tree-borrows" cargo +nightly miri test -p cit-lua --lib test_indexed_table_map_preserves_insertion_order_and_dyn_str_equivalence
+
+  wasm:
+    name: WebAssembly (wasm32-unknown-unknown & wasm32-wasip1)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+          targets: wasm32-unknown-unknown, wasm32-wasip1
+      - uses: Swatinem/rust-cache@v2
+      - name: Clippy wasm32-unknown-unknown (cit, cit-lua, cit-js)
+        run: |
+          cargo clippy -p cit -p cit-lua -p cit-js --lib --target wasm32-unknown-unknown -- -D warnings -D clippy::too-many-lines
+          cargo clippy -p cit --no-default-features --lib --target wasm32-unknown-unknown -- -D warnings -D clippy::too-many-lines
+          cargo clippy -p cit-js --lib --features smt,lua-mutator --target wasm32-unknown-unknown -- -D warnings -D clippy::too-many-lines
+          cargo clippy -p cit-js --lib --no-default-features --target wasm32-unknown-unknown -- -D warnings -D clippy::too-many-lines
+      - name: Clippy wasm32-wasip1 (cit, cit-lua, cit-js)
+        run: cargo clippy -p cit -p cit-lua -p cit-js --lib --target wasm32-wasip1 -- -D warnings -D clippy::too-many-lines
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - name: Install wasm-bindgen-cli
+        run: cargo install --locked wasm-bindgen-cli --version 0.2.130
+      - name: Live Node.js Wasm-in-Wasm E2E suite
+        run: python3 -B scripts/test_wasm_e2e.py

@@ -1,0 +1,102 @@
+[package]
+name = "cit-js"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+documentation = "https://docs.rs/cit-js"
+readme = "README.md"
+description = "Multi-tier native & WebAssembly 2.0 (v128 SIMD128) JIT compiler for the Boa JavaScript engine (boa_engine)"
+keywords = ["javascript", "jit", "wasm", "cranelift", "boa"]
+categories = ["compilers", "wasm"]
+build = "build.rs"
+autobins = false
+exclude = ["ops/qemu-aarch64-runner.*", "stencils/generate_stencils.py", "stencils/*/gen_*.sh"]
+
+[[bin]]
+name = "cit-js"
+path = "src/main.rs"
+
+[[bin]]
+name = "profile_bench"
+path = "src/bin/profile_bench.rs"
+required-features = ["dev-bins"]
+
+[[bin]]
+name = "run_benchmark_suite"
+path = "src/bin/run_benchmark_suite.rs"
+required-features = ["dev-bins"]
+
+[[bin]]
+name = "fuzz_daemon"
+path = "src/bin/fuzz_daemon.rs"
+required-features = ["dev-bins"]
+
+[[bin]]
+name = "libafl_spec_fuzzer"
+path = "src/bin/libafl_spec_fuzzer.rs"
+required-features = ["dev-bins"]
+
+[[bin]]
+name = "state_of_the_art_fuzzer"
+path = "src/bin/state_of_the_art_fuzzer.rs"
+required-features = ["dev-bins"]
+
+[[bin]]
+name = "debug_lowering"
+path = "src/bin/debug_lowering.rs"
+required-features = ["dev-bins"]
+
+[[bin]]
+name = "debug_fuzzer_step"
+path = "src/bin/debug_fuzzer_step.rs"
+required-features = ["dev-bins"]
+
+[features]
+default = ["constant-blinding"]
+constant-blinding = []
+smt = []
+lua-mutator = ["dep:cit-lua"]
+slh = []
+dev-bins = []
+
+[dependencies]
+cit.workspace = true
+cit-lua = { workspace = true, optional = true }
+blake3.workspace = true
+boa_ast.workspace = true
+boa_engine.workspace = true
+boa_interner.workspace = true
+boa_parser.workspace = true
+parking_lot.workspace = true
+rustc-hash = { workspace = true, features = ["std"] }
+thiserror.workspace = true
+
+[target.'cfg(not(target_family = "wasm"))'.dependencies]
+cranelift-codegen.workspace = true
+cranelift-frontend.workspace = true
+cranelift-native.workspace = true
+
+[target.'cfg(all(target_arch = "wasm32", target_os = "unknown"))'.dependencies]
+boa_engine = { workspace = true, features = ["js"] }
+
+[target.'cfg(not(target_family = "wasm"))'.dev-dependencies]
+criterion.workspace = true
+
+[[bench]]
+name = "jit_bench"
+harness = false
+
+[package.metadata.docs.rs]
+features = ["smt", "lua-mutator"]
+targets = [
+    "x86_64-unknown-linux-gnu",
+    "aarch64-unknown-linux-gnu",
+    "x86_64-pc-windows-msvc",
+    "aarch64-apple-darwin",
+    "wasm32-unknown-unknown",
+]
+
+[lints]
+workspace = true

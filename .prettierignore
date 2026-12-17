@@ -1,0 +1,13 @@
+target/
+.agents/
+.git/
+BRIEFING.md
+handoff.md
+original_prompt.md
+ORIGINAL_REQUEST.md
+PROJECT.md
+TEST_INFRA.md
+TEST_READY.md
+TODO.md
+boajit_benchmark_report.md
+cit_benchmark_report.md

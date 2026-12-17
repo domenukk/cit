@@ -1,0 +1,11 @@
+# Optional cross-compilation settings for running `aarch64-unknown-linux-gnu`
+# tests from an `x86_64` Linux host under `qemu-aarch64`.
+#
+# Kept commented out so native `aarch64` Linux hosts and CI runners
+# (`ubuntu-24.04-arm`) use their system toolchain directly without requiring
+# `aarch64-linux-gnu-gcc`, `lld`, or `qemu-aarch64`.
+#
+# To cross-test from `x86_64` Linux, export:
+#   CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER=aarch64-linux-gnu-gcc
+#   CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_RUNNER=crates/cit-js/ops/qemu-aarch64-runner.sh
+#   cargo test --target aarch64-unknown-linux-gnu

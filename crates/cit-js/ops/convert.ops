@@ -1,0 +1,103 @@
+# Numeric conversions between the i32 fast-path domain and the f64 domain.
+# I32ToF64 is exact (every i32 is representable in f64), so its SMT model is faithful
+# (signed 2's-complement bitvector -> fp). F64ToI32 uses Rust's saturating `as i32`
+# cast as the oracle; standard SMT fp.to_sbv is unspecified for out-of-range / NaN and
+# does NOT match saturation, so its SMT model is @opaque (honest: no faithful term).
+
+op I32ToF64 {
+    doc:       "Convert a 32-bit signed integer to f64 (exact; no rounding)."
+    inputs:    [i32]
+    output:    f64
+    effect:    Pure
+    semantics: "a as f64"
+    smt:       "((_ to_fp 11 53) roundNearestTiesToEven {a})"
+    lower:     "i32_to_f64"
+}
+
+op F64ToI32 {
+    doc:       "Convert f64 to i32 via saturating truncation toward zero (Rust `as i32`)."
+    inputs:    [f64]
+    output:    i32
+    effect:    Pure
+    semantics: "a as i32"
+    smt:       "@opaque"
+    lower:     "f64_to_i32"
+}
+
+# ECMAScript ToInt32 (spec 7.1.6): NaN/+-Inf/+-0 -> 0, truncate toward zero,
+# reduce modulo 2^32, then map into the signed 32-bit range (wrap). This is the
+# CORRECT modular conversion used to lower JS bitwise operators (`x | 0`, `&`, ...).
+# It is DISTINCT from F64ToI32, whose `as i32` cast SATURATES and must NOT be used
+# as a generic ToInt32. The oracle delegates to `js_to_int32` (src/jit/ir/ops.rs),
+# a pure helper — so this op is Pure and participates in the vs-Boa cross-check
+# (JS equivalent: `x | 0`). Its SMT model is @opaque: a faithful bit-level term for
+# the full fp->modular-int reduction is not provided (honest: no faithful term).
+op F64ToInt32 {
+    doc:       "ECMAScript ToInt32: modular f64->i32 (wraps mod 2^32); for bitwise ops."
+    inputs:    [f64]
+    output:    i32
+    effect:    Pure
+    semantics: "crate::jit::ir::ops::js_to_int32(a)"
+    smt:       "@opaque"
+    lower:     "f64_to_int32"
+}
+
+op ToBoolVal {
+    doc:       "ECMAScript ToBoolean conversion on a NaN-tagged JitValue."
+    inputs:    [val]
+    output:    bool
+    effect:    MayGC
+    semantics: "@runtime(rt_to_bool_val)"
+    smt:       "@opaque"
+    lower:     "to_bool_val"
+}
+
+op ToNumberVal {
+    doc:       "ECMAScript ToNumber conversion on a NaN-tagged JitValue."
+    inputs:    [val]
+    output:    f64
+    effect:    MayGC
+    semantics: "@runtime(rt_to_number_val)"
+    smt:       "@opaque"
+    lower:     "to_number_val"
+}
+
+op ToPrimitiveVal {
+    doc:       "ECMAScript ToPrimitive hint-directed coercion."
+    inputs:    [val, i32]
+    output:    val
+    effect:    MayGC
+    semantics: "@runtime(rt_to_primitive_val)"
+    smt:       "@opaque"
+    lower:     "to_primitive_val"
+}
+
+op BoxI32Val {
+    doc:       "Box an i32 as a NaN-tagged JitValue."
+    inputs:    [i32]
+    output:    val
+    effect:    MayGC
+    semantics: "@runtime(rt_box_i32_val)"
+    smt:       "@opaque"
+    lower:     "box_i32_val"
+}
+
+op BoxF64Val {
+    doc:       "Box an f64 as a NaN-tagged JitValue."
+    inputs:    [f64]
+    output:    val
+    effect:    MayGC
+    semantics: "@runtime(rt_box_f64_val)"
+    smt:       "@opaque"
+    lower:     "box_f64_val"
+}
+
+op BoxBoolVal {
+    doc:       "Box a bool as a NaN-tagged JitValue."
+    inputs:    [bool]
+    output:    val
+    effect:    MayGC
+    semantics: "@runtime(rt_box_bool_val)"
+    smt:       "@opaque"
+    lower:     "box_bool_val"
+}

@@ -1,0 +1,45 @@
+[package]
+name = "cit"
+version.workspace = true
+edition.workspace = true
+rust-version = "1.95"
+license.workspace = true
+repository.workspace = true
+documentation = "https://docs.rs/cit"
+readme = "README.md"
+description = "Cross-platform & no_std W^X + WebAssembly JIT runtime: executable slabs, live branch chaining, signal-safe PC maps, QSBR, CFI, singleflight cache, CostDuel, and frontend SDK"
+keywords = ["jit", "wasm", "cranelift", "compiler", "sandbox"]
+categories = ["compilers", "memory-management", "no-std", "wasm"]
+
+[features]
+default = ["std"]
+std = ["dep:parking_lot", "dep:stacker", "thiserror/std", "rustc-hash/std"]
+
+[dependencies]
+hashbrown.workspace = true
+parking_lot = { workspace = true, optional = true }
+rustc-hash.workspace = true
+thiserror.workspace = true
+wasm-encoder.workspace = true
+
+[target.'cfg(not(target_family = "wasm"))'.dependencies]
+stacker = { workspace = true, optional = true }
+
+[target.'cfg(not(target_family = "wasm"))'.dev-dependencies]
+criterion.workspace = true
+
+[[bench]]
+name = "cit_bench"
+harness = false
+
+[package.metadata.docs.rs]
+targets = [
+    "x86_64-unknown-linux-gnu",
+    "aarch64-unknown-linux-gnu",
+    "aarch64-apple-darwin",
+    "x86_64-pc-windows-msvc",
+    "wasm32-unknown-unknown",
+]
+
+[lints]
+workspace = true

@@ -1,0 +1,7 @@
+target/
+__pycache__/
+*.pyc
+
+# Generated benchmark report outputs
+/boajit_benchmark_report.md
+/cit_benchmark_report.md

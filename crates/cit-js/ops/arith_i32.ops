@@ -1,0 +1,68 @@
+# i32 arithmetic ops. Two flavours per operator:
+#   * plain (wrapping, modular 2^32) — total function, used for internal index math.
+#   * *Ovf (overflow-guarded fast path) — same VALUE (the wrapping result the ALU
+#     produces), but M1b/M1d attach an EntryGuard on the overflow flag so the JS `+`
+#     int fast path bails to the f64 path when the true math didn't fit. The oracle
+#     models only the value; the guard lives at lowering (M1a-1 leaves that seam).
+# JS `/` and `%` are intentionally ABSENT here: they are f64-only (see arith_f64.ops);
+# i64/i32 sdiv/srem would hardware-trap on a zero divisor.
+
+op AddI32 {
+    doc:       "Wrapping (modular 2^32) 32-bit integer add."
+    inputs:    [i32, i32]
+    output:    i32
+    effect:    Pure
+    semantics: "a.wrapping_add(b)"
+    smt:       "(bvadd {a} {b})"
+    lower:     "add_i32"
+}
+
+op SubI32 {
+    doc:       "Wrapping (modular 2^32) 32-bit integer subtract."
+    inputs:    [i32, i32]
+    output:    i32
+    effect:    Pure
+    semantics: "a.wrapping_sub(b)"
+    smt:       "(bvsub {a} {b})"
+    lower:     "sub_i32"
+}
+
+op MulI32 {
+    doc:       "Wrapping (modular 2^32) 32-bit integer multiply."
+    inputs:    [i32, i32]
+    output:    i32
+    effect:    Pure
+    semantics: "a.wrapping_mul(b)"
+    smt:       "(bvmul {a} {b})"
+    lower:     "mul_i32"
+}
+
+op AddI32Ovf {
+    doc:       "Overflow-guarded 32-bit add (int fast path; guard bails to f64 on overflow)."
+    inputs:    [i32, i32]
+    output:    i32
+    effect:    Pure
+    semantics: "a.wrapping_add(b)"
+    smt:       "(bvadd {a} {b})"
+    lower:     "add_i32_ovf"
+}
+
+op SubI32Ovf {
+    doc:       "Overflow-guarded 32-bit subtract (int fast path; guard bails to f64 on overflow)."
+    inputs:    [i32, i32]
+    output:    i32
+    effect:    Pure
+    semantics: "a.wrapping_sub(b)"
+    smt:       "(bvsub {a} {b})"
+    lower:     "sub_i32_ovf"
+}
+
+op MulI32Ovf {
+    doc:       "Overflow-guarded 32-bit multiply (int fast path; guard bails to f64 on overflow)."
+    inputs:    [i32, i32]
+    output:    i32
+    effect:    Pure
+    semantics: "a.wrapping_mul(b)"
+    smt:       "(bvmul {a} {b})"
+    lower:     "mul_i32_ovf"
+}
